@@ -18,6 +18,7 @@ import {
   allEdges,
   allNodes,
   commit,
+  recordHistory,
 } from "./bridge";
 import { KIND_SIZE } from "./layout";
 import {
@@ -75,6 +76,7 @@ export class CardCollapseController {
       this.lastGroupPos.set(node, { x: node.x, y: node.y });
     }
 
+    recordHistory(canvas);
     node.setData(patch as ReturnType<NodeLike["getData"]>);
     setNodeRect(node, { x: node.x, y: node.y, width: node.width, height: targetH });
     commit(canvas);
@@ -100,6 +102,7 @@ export class CardCollapseController {
     delete next[FOLD_HEIGHT];
     delete next[FOLD_KIDS];
 
+    recordHistory(canvas);
     node.setData(next as ReturnType<NodeLike["getData"]>);
     setNodeRect(node, { x: node.x, y: node.y, width: node.width, height: restoredH });
     this.lastGroupPos.delete(node);

@@ -12,7 +12,7 @@
 
 import { EditorView } from "@codemirror/view";
 import type { Plugin } from "obsidian";
-import { CanvasLike, NodeLike, commit } from "./bridge";
+import { CanvasLike, NodeLike, commit, recordHistory } from "./bridge";
 
 const TASK_LINE = /^(\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\]/;
 
@@ -117,6 +117,7 @@ export class TodoController {
       seen += 1;
       if (seen !== taskIndex) continue;
       const done = match[2].toLowerCase() === "x";
+      recordHistory(canvas);
       lines[i] = lines[i].replace(TASK_LINE, `$1[${done ? " " : "x"}]`);
       node.setData({ ...data, text: lines.join("\n") });
       node.render?.();

@@ -10,6 +10,7 @@ import {
   NodeLike,
   Point,
   commit,
+  recordHistory,
   uid,
   viewportCenter,
 } from "./bridge";
@@ -38,6 +39,7 @@ export function createObject(chrome: Chrome, opts: CreateOptions): NodeLike | un
     ? { x: Math.round(opts.at.x - size.width / 2), y: Math.round(opts.at.y - size.height / 2) }
     : viewportCenter(canvas, size);
 
+  recordHistory(canvas);
   let node: NodeLike | undefined;
   if (kind === "section") {
     node = canvas.createGroupNode({

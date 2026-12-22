@@ -7,7 +7,7 @@
  */
 
 import { setIcon } from "obsidian";
-import { CanvasLike, NodeLike, Rect, commit, selectedNodes } from "./bridge";
+import { CanvasLike, NodeLike, Rect, commit, recordHistory, selectedNodes } from "./bridge";
 import { ALIGN_OPS, AlignOp, menuLabel } from "./copy";
 
 export type AlignMove = {
@@ -137,6 +137,7 @@ export function applyAlignment(canvas: CanvasLike, op: AlignOp, nodes?: NodeLike
   });
   if (!changed) return false;
 
+  recordHistory(canvas);
   for (const m of moves) {
     const node = canvas.nodes.get(m.id);
     if (!node) continue;

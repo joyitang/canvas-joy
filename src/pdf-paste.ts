@@ -16,6 +16,7 @@ import {
   CanvasLike,
   commit,
   isInsideCanvasUi,
+  recordHistory,
   viewportCenter,
 } from "./bridge";
 import { Chrome } from "./chrome";
@@ -155,6 +156,7 @@ export class PdfPasteController {
       height: Math.max(KIND_SIZE.note.height, Math.min(440, 80 + lineEstimate * 24)),
     };
     const pos = viewportCenter(canvas, size);
+    recordHistory(canvas);
     const node = canvas.createTextNode({
       pos,
       size,

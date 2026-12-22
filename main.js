@@ -100,6 +100,12 @@ function commit(canvas) {
   canvas.requestSave();
   canvas.requestFrame();
 }
+function recordHistory(canvas) {
+  try {
+    canvas.pushHistory?.(canvas.getData());
+  } catch {
+  }
+}
 function setNodeData(canvas, node, patch) {
   const next = { ...node.getData(), ...patch };
   node.setData(next);
@@ -132,6 +138,7 @@ function createEdge(canvas, from, to, sides, offsets) {
   }
   const ctor = edgeCtor(canvas);
   if (ctor) {
+    if (!offsets?.skipHistory) recordHistory(canvas);
     const edge = new ctor(
       canvas,
       uid(),
@@ -159,6 +166,7 @@ function createEdge(canvas, from, to, sides, offsets) {
     toEnd: "arrow",
     ...extra
   });
+  if (!offsets?.skipHistory) recordHistory(canvas);
   canvas.setData(data);
   const made = canvas.edges.get(id);
   if (made) edgeCtors.set(canvas, made.constructor);
@@ -167,6 +175,8 @@ function createEdge(canvas, from, to, sides, offsets) {
 }
 function deleteNodes(canvas, ids) {
   const kill = new Set(ids);
+  if (!kill.size) return;
+  recordHistory(canvas);
   for (const node of Array.from(canvas.nodes.values())) {
     if (kill.has(node.id)) canvas.removeNode(node);
   }
@@ -355,6 +365,7 @@ function applyAlignment(canvas, op, nodes) {
     return n && (Math.round(n.x) !== m.x || Math.round(n.y) !== m.y);
   });
   if (!changed) return false;
+  recordHistory(canvas);
   for (const m of moves) {
     const node = canvas.nodes.get(m.id);
     if (!node) continue;
@@ -2830,6 +2841,7 @@ var CardCollapseController = class {
       patch[FOLD_KIDS] = kids;
       this.lastGroupPos.set(node, { x: node.x, y: node.y });
     }
+    recordHistory(canvas);
     node.setData(patch);
     setNodeRect(node, { x: node.x, y: node.y, width: node.width, height: targetH });
     commit(canvas);
@@ -2848,6 +2860,7 @@ var CardCollapseController = class {
     delete next[CARD_FOLD];
     delete next[FOLD_HEIGHT];
     delete next[FOLD_KIDS];
+    recordHistory(canvas);
     node.setData(next);
     setNodeRect(node, { x: node.x, y: node.y, width: node.width, height: restoredH });
     this.lastGroupPos.delete(node);
@@ -4918,6 +4931,7 @@ function createObject(chrome, opts) {
   const { canvas, kind } = opts;
   const size = KIND_SIZE[kind];
   const pos = opts.at ? { x: Math.round(opts.at.x - size.width / 2), y: Math.round(opts.at.y - size.height / 2) } : viewportCenter(canvas, size);
+  recordHistory(canvas);
   let node;
   if (kind === "section") {
     node = canvas.createGroupNode({
@@ -5049,13 +5063,14 @@ var MindmapController = class {
     const siblings = childrenOf(canvas, parentId);
     const size = inheritedSize(parent, siblings.map((s) => ({ width: s.width, height: s.height })));
     const pos = childPosition(parent, siblings, size, layout);
+    recordHistory(canvas);
     const child = canvas.createTextNode({ pos, size, text: "", focus: false, save: true });
     if (!child) return void 0;
     child.setData({ ...child.getData(), [TAG]: "mindmap", [ROOT]: rootId });
     if (dataOf(parent).jceFold === true) {
       parent.setData({ ...parent.getData(), jceFold: false });
     }
-    createEdge(canvas, parent, child, SIDES[layout]);
+    createEdge(canvas, parent, child, SIDES[layout], { skipHistory: true });
     commit(canvas);
     this.chrome.invalidate(canvas);
     startEditingWhenReady(canvas, child);
@@ -5065,6 +5080,7 @@ var MindmapController = class {
   setFolded(canvas, nodeId, folded) {
     const node = canvas.nodes.get(nodeId);
     if (!node) return;
+    recordHistory(canvas);
     node.setData({ ...node.getData(), jceFold: folded });
     canvas.requestSave();
     this.chrome.invalidate(canvas);
@@ -5085,6 +5101,7 @@ var MindmapController = class {
     const root = canvas.nodes.get(rootId);
     if (!root) return;
     const layout = nextLayout(dataOf(root)[LAYOUT] ?? "TB");
+    recordHistory(canvas);
     root.setData({ ...root.getData(), [LAYOUT]: layout });
     this.relayout(canvas, root, layout);
     canvas.requestSave();
@@ -5180,6 +5197,7 @@ var MindmapController = class {
   // ------------------------------------------------------------------ create
   /** Wrap an existing plain canvas text node into a mindmap root. */
   adoptAsRoot(canvas, node) {
+    recordHistory(canvas);
     node.setData({ ...node.getData(), [TAG]: "mindmap", [ROOT]: node.id, [LAYOUT]: "TB" });
     canvas.requestSave();
     this.chrome.invalidate(canvas);
@@ -5797,6 +5815,7 @@ var PdfPasteController = class {
       height: Math.max(KIND_SIZE.note.height, Math.min(440, 80 + lineEstimate * 24))
     };
     const pos = viewportCenter(canvas, size);
+    recordHistory(canvas);
     const node = canvas.createTextNode({
       pos,
       size,
@@ -6138,6 +6157,7 @@ var TodoController = class {
       seen += 1;
       if (seen !== taskIndex) continue;
       const done = match[2].toLowerCase() === "x";
+      recordHistory(canvas);
       lines[i] = lines[i].replace(TASK_LINE, `$1[${done ? " " : "x"}]`);
       node.setData({ ...data, text: lines.join("\n") });
       node.render?.();
@@ -6882,6 +6902,7 @@ var CanvasEnhancePlugin = class extends import_obsidian12.Plugin {
   setColor(canvas, nodeId, color) {
     const node = canvas.nodes.get(nodeId);
     if (!node) return;
+    recordHistory(canvas);
     node.setColor?.(color);
     const next = { ...node.getData() };
     if (color) next.color = color;
@@ -6896,6 +6917,7 @@ var CanvasEnhancePlugin = class extends import_obsidian12.Plugin {
   setCardBg(canvas, nodeId, color) {
     const node = canvas.nodes.get(nodeId);
     if (!node || kindOf(node) !== "note") return;
+    recordHistory(canvas);
     const next = { ...node.getData() };
     if (color) next[CARD_BG] = color;
     else delete next[CARD_BG];
@@ -6932,6 +6954,7 @@ var CanvasEnhancePlugin = class extends import_obsidian12.Plugin {
     const padX = 32;
     const padTop = 44;
     const padBottom = 32;
+    recordHistory(canvas);
     const group = canvas.createGroupNode({
       pos: { x: Math.round(box.x - padX), y: Math.round(box.y - padTop) },
       size: {

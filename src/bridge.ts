@@ -255,6 +255,15 @@ export function commit(canvas: CanvasLike): void {
   canvas.requestFrame();
 }
 
+/** Snapshot current canvas state into Obsidian's native undo stack before a mutation. */
+export function recordHistory(canvas: CanvasLike): void {
+  try {
+    canvas.pushHistory?.(canvas.getData());
+  } catch {
+    // Ignore if Obsidian's history stack is unavailable.
+  }
+}
+
 export function setNodeData(canvas: CanvasLike, node: NodeLike, patch: Record<string, unknown>): void {
   const next = { ...node.getData(), ...patch } as RawNode;
   node.setData(next);
@@ -302,7 +311,7 @@ export function createEdge(
   from: NodeLike,
   to: NodeLike,
   sides: { from: Side; to: Side },
-  offsets?: { fromOffset?: number; toOffset?: number }
+  offsets?: { fromOffset?: number; toOffset?: number; skipHistory?: boolean }
 ): EdgeLike | undefined {
   const existing = findEdge(canvas, from.id, to.id);
   if (existing) return existing;
@@ -317,6 +326,7 @@ export function createEdge(
 
   const ctor = edgeCtor(canvas);
   if (ctor) {
+    if (!offsets?.skipHistory) recordHistory(canvas);
     const edge = new ctor(
       canvas,
       uid(),
@@ -345,6 +355,7 @@ export function createEdge(
     toEnd: "arrow",
     ...extra,
   });
+  if (!offsets?.skipHistory) recordHistory(canvas);
   canvas.setData(data);
   const made = canvas.edges.get(id);
   if (made) edgeCtors.set(canvas, (made as unknown as { constructor: EdgeCtor }).constructor);
@@ -353,12 +364,15 @@ export function createEdge(
 }
 
 export function removeEdge(canvas: CanvasLike, edge: EdgeLike): void {
+  recordHistory(canvas);
   canvas.removeEdge(edge);
   commit(canvas);
 }
 
 export function deleteNodes(canvas: CanvasLike, ids: Iterable<string>): void {
   const kill = new Set(ids);
+  if (!kill.size) return;
+  recordHistory(canvas);
   for (const node of Array.from(canvas.nodes.values())) {
     if (kill.has(node.id)) canvas.removeNode(node);
   }

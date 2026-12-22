@@ -14,6 +14,7 @@ import {
   deleteNodes,
   isEditing,
   isInsideCanvasUi,
+  recordHistory,
   selectedNodes,
   viewportCenter,
 } from "./bridge";
@@ -766,6 +767,7 @@ export default class CanvasEnhancePlugin extends Plugin {
   private setColor(canvas: CanvasLike, nodeId: string, color: string): void {
     const node = canvas.nodes.get(nodeId);
     if (!node) return;
+    recordHistory(canvas);
     node.setColor?.(color);
     const next = { ...node.getData() };
     if (color) next.color = color;
@@ -781,6 +783,7 @@ export default class CanvasEnhancePlugin extends Plugin {
   private setCardBg(canvas: CanvasLike, nodeId: string, color: string): void {
     const node = canvas.nodes.get(nodeId);
     if (!node || kindOf(node) !== "note") return;
+    recordHistory(canvas);
     const next = { ...node.getData() };
     if (color) next[CARD_BG] = color;
     else delete next[CARD_BG];
@@ -820,6 +823,7 @@ export default class CanvasEnhancePlugin extends Plugin {
     const padX = 32;
     const padTop = 44;
     const padBottom = 32;
+    recordHistory(canvas);
     const group = canvas.createGroupNode({
       pos: { x: Math.round(box.x - padX), y: Math.round(box.y - padTop) },
       size: {

@@ -11,6 +11,7 @@ import {
   createEdge,
   isEditing,
   nodeFromEvent,
+  recordHistory,
   selectedNodes,
   isInsideCanvasUi,
 } from "./bridge";
@@ -67,6 +68,7 @@ export class MindmapController {
     const size = inheritedSize(parent, siblings.map((s) => ({ width: s.width, height: s.height })));
     const pos = childPosition(parent, siblings, size, layout);
 
+    recordHistory(canvas);
     const child = canvas.createTextNode({ pos, size, text: "", focus: false, save: true });
     if (!child) return undefined;
 
@@ -78,7 +80,7 @@ export class MindmapController {
     }
 
     // Arrow first, edit second (this ordering is what keeps MM-06 honest).
-    createEdge(canvas, parent, child, SIDES[layout]);
+    createEdge(canvas, parent, child, SIDES[layout], { skipHistory: true });
 
     commit(canvas);
     this.chrome.invalidate(canvas);
@@ -92,6 +94,7 @@ export class MindmapController {
   setFolded(canvas: CanvasLike, nodeId: string, folded: boolean): void {
     const node = canvas.nodes.get(nodeId);
     if (!node) return;
+    recordHistory(canvas);
     node.setData({ ...node.getData(), jceFold: folded });
     canvas.requestSave();
     this.chrome.invalidate(canvas);
@@ -115,6 +118,7 @@ export class MindmapController {
     const root = canvas.nodes.get(rootId);
     if (!root) return;
     const layout = nextLayout((dataOf(root)[LAYOUT] as Layout) ?? "TB");
+    recordHistory(canvas);
     root.setData({ ...root.getData(), [LAYOUT]: layout });
     this.relayout(canvas, root, layout);
     canvas.requestSave();
@@ -222,6 +226,7 @@ export class MindmapController {
 
   /** Wrap an existing plain canvas text node into a mindmap root. */
   adoptAsRoot(canvas: CanvasLike, node: NodeLike): void {
+    recordHistory(canvas);
     node.setData({ ...node.getData(), [TAG]: "mindmap", [ROOT]: node.id, [LAYOUT]: "TB" });
     canvas.requestSave();
     this.chrome.invalidate(canvas);
