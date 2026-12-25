@@ -1,13 +1,15 @@
 /**
- * pdf-paste.ts — Smart PDF excerpt paste cleaner & one-click card creation.
+ * pdf-paste.ts — Smart PDF & Apple Books EPUB excerpt paste cleaner & one-click card creation.
  *
- * Solves the split-screen reading pain point (Apple Preview on left, Obsidian Canvas on right):
+ * Solves the split-screen reading pain point (Apple Preview / Apple Books on left, Obsidian Canvas on right):
+ *  - Strips Apple Books EPUB copyright citation footers ("Excerpt From ... This material may be
+ *    protected by copyright." / Chinese equivalents) and forced outer curly quotes added on copy.
  *  - Cleans broken mid-sentence hard line-breaks typical of PDF copy-paste (CJK joins with
  *    no space, English hyphenation rejoins cleanly, Latin joins with one space) while preserving
  *    real paragraph breaks, headings, lists, blockquotes, and code blocks.
- *  - Inside an editing card iframe: intercepts paste ONLY when broken PDF wraps are detected
- *    and inserts cleaned text via CodeMirror transaction (preserves ⌘Z undo).
- *  - On canvas (not editing): pasting plain text creates a clean Note Card directly at viewport
+ *  - Inside an editing card iframe: intercepts paste when Apple Books watermark or broken PDF
+ *    wraps are detected and inserts cleaned text via CodeMirror transaction (preserves ⌘Z undo).
+ *  - On canvas (not editing): pasting cleaned text creates a clean Note Card directly at viewport
  *    center without interfering with native Canvas node/edge copy-paste or image paste.
  */
 
@@ -28,17 +30,48 @@ const CJK_START_RE = /^[\u3400-\u9fff\uf900-\ufaff）》」』】]/;
 const SENTENCE_END_RE = /[。！？!?：:；;……”—」』"'.]$/;
 const STRUCTURAL_LINE_RE = /^\s*(?:#{1,6}\s|[-*+•]\s|\d+[.)、]\s|>\s|\|)/;
 
-export function cleanPdfText(raw: string): { text: string; changed: boolean } {
+const APPLE_BOOKS_FOOTER_RE =
+  /(?:\n[ \t\u00a0]*)+(?:Excerpt From:?|摘录来自[:：]?|摘录自[:：]?|摘錄來自[:：]?|摘錄自[:：]?|摘自[:：]?)[ \t\u00a0]*\n(?:[^\n]*\n){1,6}?[ \t\u00a0]*(?:This material may be protected by copyright\.?|(?:此|本|该|這些|这些)(?:材料|内容|內容|資料|资料)可能受(?:版权|版權)(?:保护|保護)[。.]?)[ \t\u00a0]*$/i;
+
+/**
+ * Strip Apple Books EPUB citation/copyright watermark appended on copy.
+ * Only unwraps outer curly quotes “...” when no nested curly quotes exist inside.
+ */
+export function stripAppleBooksWatermark(raw: string): { text: string; stripped: boolean } {
   const normalized = raw.replace(/\r\n?/g, "\n");
-  if (!normalized.includes("\n")) return { text: normalized, changed: false };
+  const match = APPLE_BOOKS_FOOTER_RE.exec(normalized);
+  if (!match) return { text: normalized, stripped: false };
+
+  let body = normalized.slice(0, match.index).replace(/[ \t\u00a0\n]+$/, "");
+  if (!body.trim()) return { text: normalized, stripped: false };
+
+  const trimmed = body.trim();
+  if (
+    trimmed.length >= 2 &&
+    trimmed.startsWith("“") &&
+    trimmed.endsWith("”") &&
+    !trimmed.slice(1, -1).includes("“") &&
+    !trimmed.slice(1, -1).includes("”")
+  ) {
+    body = trimmed.slice(1, -1);
+  }
+
+  return { text: body, stripped: true };
+}
+
+export function cleanPdfText(raw: string): { text: string; changed: boolean } {
+  const watermark = stripAppleBooksWatermark(raw);
+  const normalized = watermark.text;
+  let changed = watermark.stripped;
+
+  if (!normalized.includes("\n")) return { text: normalized, changed };
   // Never touch fenced code blocks or markdown tables
   if (normalized.includes("```") || /\n\|?[-:\s]+\|[-:\s|]+\n/.test(normalized)) {
-    return { text: normalized, changed: false };
+    return { text: normalized, changed };
   }
 
   const lines = normalized.split("\n");
   const out: string[] = [];
-  let changed = false;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];

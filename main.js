@@ -5707,15 +5707,29 @@ var CJK_END_RE = /[\u3400-\u9fff\uf900-\ufaff，、；：（《「『【]$/;
 var CJK_START_RE = /^[\u3400-\u9fff\uf900-\ufaff）》」』】]/;
 var SENTENCE_END_RE = /[。！？!?：:；;……”—」』"'.]$/;
 var STRUCTURAL_LINE_RE = /^\s*(?:#{1,6}\s|[-*+•]\s|\d+[.)、]\s|>\s|\|)/;
-function cleanPdfText(raw) {
+var APPLE_BOOKS_FOOTER_RE = /(?:\n[ \t\u00a0]*)+(?:Excerpt From:?|摘录来自[:：]?|摘录自[:：]?|摘錄來自[:：]?|摘錄自[:：]?|摘自[:：]?)[ \t\u00a0]*\n(?:[^\n]*\n){1,6}?[ \t\u00a0]*(?:This material may be protected by copyright\.?|(?:此|本|该|這些|这些)(?:材料|内容|內容|資料|资料)可能受(?:版权|版權)(?:保护|保護)[。.]?)[ \t\u00a0]*$/i;
+function stripAppleBooksWatermark(raw) {
   const normalized = raw.replace(/\r\n?/g, "\n");
-  if (!normalized.includes("\n")) return { text: normalized, changed: false };
+  const match = APPLE_BOOKS_FOOTER_RE.exec(normalized);
+  if (!match) return { text: normalized, stripped: false };
+  let body = normalized.slice(0, match.index).replace(/[ \t\u00a0\n]+$/, "");
+  if (!body.trim()) return { text: normalized, stripped: false };
+  const trimmed = body.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith("\u201C") && trimmed.endsWith("\u201D") && !trimmed.slice(1, -1).includes("\u201C") && !trimmed.slice(1, -1).includes("\u201D")) {
+    body = trimmed.slice(1, -1);
+  }
+  return { text: body, stripped: true };
+}
+function cleanPdfText(raw) {
+  const watermark = stripAppleBooksWatermark(raw);
+  const normalized = watermark.text;
+  let changed = watermark.stripped;
+  if (!normalized.includes("\n")) return { text: normalized, changed };
   if (normalized.includes("```") || /\n\|?[-:\s]+\|[-:\s|]+\n/.test(normalized)) {
-    return { text: normalized, changed: false };
+    return { text: normalized, changed };
   }
   const lines = normalized.split("\n");
   const out = [];
-  let changed = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const trimmed = line.trim();

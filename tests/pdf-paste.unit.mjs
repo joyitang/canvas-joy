@@ -15,7 +15,7 @@ const stripped = code
   .replace(/^import\s+[\s\S]*?;\s*$/gm, "")
   .replace(/export class PdfPasteController[\s\S]*$/, "");
 const mod = await import(`data:text/javascript;base64,${Buffer.from(stripped).toString("base64")}`);
-const { cleanPdfText } = mod;
+const { cleanPdfText, stripAppleBooksWatermark } = mod;
 
 // 1. Real paragraph copied from 《欧洲中世纪史（第11版）》 page 7
 const realChinesePdf = `30多年来，沃伦•霍利斯特以其独特的历史观及迷人的风格为《欧洲中
@@ -60,5 +60,80 @@ assert.equal(cleanPdfText(mdList).changed, false);
 const codeBlock = "```js\nconst a =\n  1;\n```";
 assert.equal(cleanPdfText(codeBlock).changed, false);
 console.log("  ✓ Markdown headings, lists, and code blocks untouched");
+
+// 5. Real Apple Books EPUB clipboard excerpt (EN footer on Chinese book)
+const appleBooksReal = `“建立起欧洲最早的跨洋帝国”
+
+Excerpt From
+欧洲现代史：从文艺复兴到现在（套装共2册）
+约翰·梅里曼
+This material may be protected by copyright.`;
+const r5 = cleanPdfText(appleBooksReal);
+assert.equal(r5.changed, true);
+assert.equal(r5.text, "建立起欧洲最早的跨洋帝国");
+console.log("  ✓ Real Apple Books EPUB excerpt watermark & outer quotes stripped");
+
+// 6. Simplified & Traditional Chinese Apple Books footers + URL line variant
+const appleBooksZh = `“第一段话写到这
+里还没结束。”
+
+摘录来自
+《欧洲现代史》
+约翰·梅里曼
+https://books.apple.com/cn/book/id123456
+此材料可能受版权保护。`;
+const r6 = cleanPdfText(appleBooksZh);
+assert.equal(r6.changed, true);
+assert.equal(r6.text, "第一段话写到这里还没结束。");
+
+const appleBooksTw = `「測試段落」
+
+摘錄自
+歐洲現代史
+約翰·梅里曼
+此資料可能受版權保護。`;
+const r6b = cleanPdfText(appleBooksTw);
+assert.equal(r6b.changed, true);
+assert.equal(r6b.text, "「測試段落」");
+console.log("  ✓ Simplified/Traditional Chinese Apple Books footers stripped");
+
+// 7. Nested quotes are preserved when unwrapping Apple Books footer
+const nestedQuotes = `“他说道：“这样不行。”然后关上了门。”
+
+Excerpt From
+某本书
+某作者
+This material may be protected by copyright.`;
+const r7 = cleanPdfText(nestedQuotes);
+assert.equal(r7.changed, true);
+assert.equal(r7.text, "“他说道：“这样不行。”然后关上了门。”");
+console.log("  ✓ Nested quotes preserved");
+
+// 8. Multi-paragraph Apple Books excerpt preserves paragraph break
+const multiBooks = `“第一段内容。
+
+第二段内容。”
+
+Excerpt From
+欧洲现代史
+约翰·梅里曼
+This material may be protected by copyright.`;
+const r8 = cleanPdfText(multiBooks);
+assert.equal(r8.changed, true);
+assert.equal(r8.text, "第一段内容。\n\n第二段内容。");
+console.log("  ✓ Multi-paragraph Apple Books excerpt keeps paragraph break");
+
+// 9. Safety: prose mentioning copyright or footer-only paste is not corrupted
+const prose = "作者提到 Excerpt From 这本书可能受版权保护。";
+assert.equal(cleanPdfText(prose).changed, false);
+
+const footerOnly = `Excerpt From
+欧洲现代史
+约翰·梅里曼
+This material may be protected by copyright.`;
+assert.equal(stripAppleBooksWatermark(footerOnly).stripped, false);
+assert.equal(stripAppleBooksWatermark(footerOnly).text, footerOnly);
+assert.ok(cleanPdfText(footerOnly).text.trim().length > 0);
+console.log("  ✓ Safety guards prevent false positives and empty pastes");
 
 console.log("ALL PDF PASTE UNIT TESTS PASSED!");
